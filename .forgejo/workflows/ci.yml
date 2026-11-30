@@ -1,0 +1,31 @@
+# CI : chaque PR (dont celles de Renovate) doit passer ces étapes.
+# Renovate ne fusionne automatiquement une PR mineure ou correctif que si ce job est vert.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: docker
+    timeout-minutes: 25
+    # Même version de Python que le Dockerfile, variante complète (git, curl, gcc).
+    container:
+      image: python:3.12-bookworm
+    steps:
+      # Image Python officielle (pas de Node, donc pas d'actions/checkout) : récupération du commit à la main.
+      - name: Récupération du code
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "http://ci:${{ github.token }}@10.0.0.222:3030/${{ github.repository }}" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - run: pip install -q -r requirements.txt
+      - name: Imports (rembg, Pillow, onnxruntime)
+        run: python -c "import rembg, PIL, onnxruntime; print(PIL.__version__, onnxruntime.__version__)"
+      - name: Démarrage et /health
+        env:
+          URL: http://127.0.0.1:8000/health
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/app.log 2>&1 &
+          ok=; for i in $(seq 1 60); do curl -fsS -o /dev/null "$URL" && { ok=1; break; }; sleep 2; done; [ -n "$ok" ] || { echo "pas de réponse sur $URL"; cat /tmp/app.log; exit 1; }; echo "OK $URL"
