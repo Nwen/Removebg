@@ -145,9 +145,9 @@ def _downscale(img: Image.Image) -> Image.Image:
 @app.get("/")
 async def index(request: Request):
     return templates.TemplateResponse(
+        request,
         "index.html",
         {
-            "request": request,
             "max_upload_mb": MAX_UPLOAD_MB,
             "allowed_types": ",".join(sorted(ALLOWED_TYPES)),
         },

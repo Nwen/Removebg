@@ -29,3 +29,5 @@ jobs:
         run: |
           uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/app.log 2>&1 &
           ok=; for i in $(seq 1 60); do curl -fsS -o /dev/null "$URL" && { ok=1; break; }; sleep 2; done; [ -n "$ok" ] || { echo "pas de réponse sur $URL"; cat /tmp/app.log; exit 1; }; echo "OK $URL"
+          # La page d'accueil (gabarit Jinja) doit aussi répondre : /health seul n'a pas vu la panne de Starlette 1.x.
+          curl -fsS -o /dev/null http://127.0.0.1:8000/ || { echo "/ en erreur"; cat /tmp/app.log; exit 1; }; echo "OK /"
