@@ -59,3 +59,16 @@ pip install -r requirements.txt
 export REMBG_MODEL=isnet-general-use
 uvicorn app.main:app --reload --port 8000
 ```
+
+### Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The suite renders `/`, checks the static files and `/api/remove` validations, and
+removes the background of a small generated image end to end (the first run downloads
+the default model). Starlette/FastAPI deprecation warnings raised from `app/` fail the
+run, so an API slated for removal is caught one update before it breaks the site.
+The Forgejo CI (`.forgejo/workflows/ci.yml`) runs it on every PR, Renovate's included.

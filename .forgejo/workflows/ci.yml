@@ -20,9 +20,13 @@ jobs:
           git init -q .
           git fetch -q --depth 1 "http://ci:${{ github.token }}@10.0.0.222:3030/${{ github.repository }}" "${{ github.sha }}"
           git checkout -q FETCH_HEAD
-      - run: pip install -q -r requirements.txt
+      - run: pip install -q -r requirements-dev.txt
       - name: Imports (rembg, Pillow, onnxruntime)
         run: python -c "import rembg, PIL, onnxruntime; print(PIL.__version__, onnxruntime.__version__)"
+      # Pages, validations et suppression de fond de bout en bout ; échoue aussi sur les
+      # avertissements de dépréciation Starlette/FastAPI levés par app/ (voir pytest.ini).
+      - name: Tests (pytest)
+        run: python -m pytest -q
       - name: Démarrage et /health
         env:
           URL: http://127.0.0.1:8000/health
