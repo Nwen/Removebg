@@ -1,7 +1,7 @@
-fastapi==0.165.1
-uvicorn[standard]==0.55.0
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
 python-multipart==0.0.34
-rembg==2.0.88
+rembg==2.0.91
 onnxruntime==1.32.0
 Pillow==13.0.0
 slowapi==0.1.10
