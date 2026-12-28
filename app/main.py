@@ -1,3 +1,4 @@
+import asyncio
 import io
 import logging
 import os
@@ -8,6 +9,7 @@ from typing import Annotated
 
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -140,6 +142,35 @@ def _downscale(img: Image.Image) -> Image.Image:
     return img.resize(new_size, Image.LANCZOS)
 
 
+def _remove_background(
+    data: bytes, model: str, tolerance: int, alpha_matting: bool, foreground: int, background: int
+) -> bytes:
+    """Whole CPU-bound pipeline, run in a worker thread so the site keeps answering."""
+    img = Image.open(io.BytesIO(data))
+    img = _fix_orientation(img)
+    img = _downscale(img)
+
+    if img.mode not in ("RGB", "RGBA"):
+        img = img.convert("RGBA")
+
+    result: Image.Image = remove(
+        img,
+        session=_get_session(model),
+        alpha_matting=alpha_matting,
+        alpha_matting_foreground_threshold=max(0, min(255, foreground)),
+        alpha_matting_background_threshold=max(0, min(255, background)),
+    )
+    result = _apply_tolerance(result, max(0, min(100, tolerance)))
+
+    buf = io.BytesIO()
+    result.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+# One image at a time: inference already uses every core.
+_one_at_a_time = asyncio.Semaphore(1)
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 @app.get("/")
@@ -196,32 +227,15 @@ async def api_remove(
             ),
         )
 
-    t0 = time.monotonic()
     try:
-        img = Image.open(io.BytesIO(data))
-        img = _fix_orientation(img)
-        img = _downscale(img)
+        async with _one_at_a_time:
+            t0 = time.monotonic()
+            out_bytes = await run_in_threadpool(
+                _remove_background, data, model, tolerance, alpha_matting,
+                alpha_matting_foreground_threshold, alpha_matting_background_threshold,
+            )
+            elapsed = time.monotonic() - t0
 
-        if img.mode not in ("RGB", "RGBA"):
-            img = img.convert("RGBA")
-
-        session = _get_session(model)
-        result: Image.Image = remove(
-            img,
-            session=session,
-            alpha_matting=alpha_matting,
-            alpha_matting_foreground_threshold=max(0, min(255, alpha_matting_foreground_threshold)),
-            alpha_matting_background_threshold=max(0, min(255, alpha_matting_background_threshold)),
-        )
-        tolerance = max(0, min(100, tolerance))
-        result = _apply_tolerance(result, tolerance)
-
-        buf = io.BytesIO()
-        result.save(buf, format="PNG")
-        out_bytes = buf.getvalue()
-
-    except HTTPException:
-        raise
     except Exception as exc:
         logger.error("Processing failed: %s", exc, exc_info=True)
         raise HTTPException(
@@ -229,7 +243,6 @@ async def api_remove(
             detail="Background removal failed. Please try a different image.",
         )
 
-    elapsed = time.monotonic() - t0
     logger.info(
         "Processed: model=%s matting=%s tolerance=%d in=%d out=%d elapsed=%.2fs",
         model, alpha_matting, tolerance, len(data), len(out_bytes), elapsed,
