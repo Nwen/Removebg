@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 25
     # Même version de Python que le Dockerfile, variante complète (git, curl, gcc).
     container:
-      image: python:3.12-bookworm
+      image: python:3.15-bookworm
     steps:
       # Image Python officielle (pas de Node, donc pas d'actions/checkout) : récupération du commit à la main.
       - name: Récupération du code
