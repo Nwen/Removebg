@@ -5,6 +5,8 @@ démarrage de l'appli.
 """
 
 import io
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from PIL import Image, ImageDraw
@@ -101,6 +103,34 @@ def test_remove_background(client):
     assert out.size == (96, 64)
     # Le coin blanc (fond) doit être devenu transparent.
     assert out.getpixel((0, 0))[3] == 0
+
+
+def test_site_answers_during_removal_one_image_at_a_time(client, monkeypatch):
+    started, release = threading.Event(), threading.Event()
+    running, peak = 0, 0
+
+    def slow_remove(img, **_):
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        started.set()
+        release.wait(10)
+        running -= 1
+        return img.convert("RGBA")
+
+    monkeypatch.setattr(main, "remove", slow_remove)
+    with ThreadPoolExecutor(4) as pool:
+        posts = [
+            pool.submit(client.post, "/api/remove", files={"file": ("a.png", _png(), "image/png")})
+            for _ in range(3)
+        ]
+        try:
+            assert started.wait(5)
+            assert pool.submit(client.get, "/health").result(timeout=5).status_code == 200
+        finally:
+            release.set()
+        assert [p.result(timeout=10).status_code for p in posts] == [200, 200, 200]
+    assert peak == 1
 
 
 # ── Fonctions utilitaires ─────────────────────────────────────────────────────

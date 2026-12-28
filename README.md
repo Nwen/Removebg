@@ -21,6 +21,8 @@ docker compose up -d --build
 open http://localhost:8000
 ```
 
+Images are processed one at a time; other uploads wait their turn while the site stays responsive.
+
 The `/health` endpoint returns `{"status":"ok"}` — useful for monitoring.
 
 ---
