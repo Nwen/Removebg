@@ -52,6 +52,8 @@ ENV PATH="/opt/venv/bin:$PATH"
 ENV U2NET_HOME=/models
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
+# onnxruntime turns its telemetry on by default; this image makes no network call at runtime.
+ENV ORT_DISABLE_TELEMETRY=1
 
 EXPOSE 8000
 
